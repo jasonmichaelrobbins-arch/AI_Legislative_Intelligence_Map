@@ -812,6 +812,9 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
     .fallback { font-size: 9pt; margin: 4px 0 0; }
     .fallback a { color: #1e3a8a; font-weight: 600; }
     footer { margin-top: 20px; padding-top: 12px; border-top: 1px solid #cbd5e1; font-size: 8pt; color: #94a3b8; text-align: center; }
+    .star-cta { margin-top: 24px; padding: 14px 18px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; text-align: center; font-size: 10pt; color: #78350f; page-break-inside: avoid; }
+    .star-cta strong { color: #92400e; }
+    .star-cta a { color: #1e3a8a; font-weight: 600; text-decoration: underline; }
     @media print {
         a { color: #1e3a8a !important; text-decoration: underline; }
         a[href]:after { content: ""; } /* don't print URL after link text — they're clickable */
@@ -824,6 +827,7 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
         <div class="meta-row"><strong>Generated:</strong> ${escapeHtml(generatedStr)} &nbsp;·&nbsp; <strong>States researched:</strong> ${entries.length}</div>
         <p class="intro">This document captures every state deep-dive performed during your interactive session. Repeat visits to the same state are deduplicated — only the most recent fetch is retained. Bill citations on a free-tier key are AI-generated and should be independently verified before citing in any official capacity.</p>
     </header>
+    <div class="star-cta">⭐ <strong>Enjoyed this tool?</strong> Please visit <a href="https://github.com/jasonmichaelrobbins-arch/AI_Legislative_Intelligence_Map">github.com/jasonmichaelrobbins-arch/AI_Legislative_Intelligence_Map</a> and give us a star!</div>
     ${tocBlock}
     <main>${sections}</main>
     <footer>AI Legislative Intelligence Map · Generated ${escapeHtml(generatedStr)}</footer>
