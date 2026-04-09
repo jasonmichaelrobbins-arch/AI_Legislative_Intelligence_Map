@@ -92,6 +92,8 @@
             border: 1px solid rgba(0,0,0,0.1);
             aspect-ratio: 1 / 1;
             user-select: none;
+            background: #cbd5e1;
+            color: #0f172a;
         }
         .state-tile .deep-dive-btn {
             position: absolute;
@@ -115,11 +117,40 @@
             opacity: 1;
             transform: scale(1.2);
         }
-        /* Colors — all states share a neutral fill */
-        .status-enforced,
-        .status-pending,
-        .status-active,
-        .status-none { background: #cbd5e1; color: #0f172a; }
+        /* Multi-select mode */
+        .map-grid.selection-mode .state-tile { cursor: pointer; transition: transform 0.12s, background 0.12s; }
+        .map-grid.selection-mode .state-tile:hover { background: #94a3b8; transform: scale(1.04); }
+        .map-grid.selection-mode .state-tile .deep-dive-btn { display: none; }
+        .state-tile .selection-check {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: #1e3a8a;
+            color: white;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 700;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+            z-index: 6;
+        }
+        .state-tile.selected { background: #bfdbfe !important; box-shadow: 0 0 0 3px #1e3a8a inset; }
+        .state-tile.selected .selection-check { display: flex; }
+        .btn-presentation.active { background: rgba(255,255,255,0.28); border-color: rgba(255,255,255,0.7); }
+        .btn-run-batch { background: #16a34a !important; border-color: #15803d !important; }
+        .btn-run-batch:hover { background: #15803d !important; }
+        .batch-progress { font-size: 14px; max-height: 60vh; overflow-y: auto; }
+        .batch-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
+        .batch-row:last-child { border-bottom: none; }
+        .batch-row .name { font-weight: 600; color: #0f172a; }
+        .batch-row .status { font-size: 12px; font-weight: 600; }
+        .batch-row .status.pending { color: #64748b; }
+        .batch-row .status.ok { color: #166534; }
+        .batch-row .status.error { color: #991b1b; }
         /* Floating Info Box */
         .info-overlay {
             position: absolute;
@@ -294,6 +325,8 @@
         </div>
         <div class="presentation-controls">
             <button class="btn-presentation" onclick="toggleFullScreen()">🖥️ Full Screen</button>
+            <button class="btn-presentation" id="multiSelectBtn" onclick="toggleSelectionMode()">📋 Multi-select</button>
+            <button class="btn-presentation btn-run-batch" id="runBatchBtn" onclick="runBatchDeepDive()" style="display:none;">▶ Run</button>
             <button class="btn-presentation" onclick="downloadData()">📥 Export Session</button>
             <button class="btn-presentation" onclick="promptApiKey()">🔑 API Key</button>
         </div>
@@ -529,10 +562,13 @@
             const el = document.createElement('div');
             el.className = `state-tile status-${state.status}`;
             el.style.gridArea = state.grid;
+            el.dataset.stateId = state.id;
             el.innerHTML = `
                 ${state.id}
-                <div class="deep-dive-btn" title="Deep Dive" onclick="deepDive('${state.id}')">✨</div>
+                <div class="selection-check">✓</div>
+                <div class="deep-dive-btn" title="Deep Dive" onclick="event.stopPropagation(); deepDive('${state.id}')">✨</div>
             `;
+            el.onclick = () => { if (selectionMode) toggleStateSelection(state.id); };
             el.onmouseenter = () => showInfo(state);
             el.onmouseleave = hideInfo;
             grid.appendChild(el);
@@ -641,6 +677,62 @@
         if (inList) out.push('</ul>');
         return out.join('\n');
     }
+    // Wrap any bolded bill identifier that the model left un-linked in a Google search
+    // URL scoped to that state's legislature, so readers in the PDF/modal always have a
+    // clickable path to look the bill up. We look for <strong>TOKEN</strong> where TOKEN
+    // looks like a bill designator (SB 1234, H.B. 1047, LD 1974, P.L. 2023 c.160, etc.)
+    // and is NOT already wrapped in an <a> — because the markdown renderer emits
+    // <strong><a ...>…</a></strong> for linked bills, the [^<]+ below naturally skips those.
+    function autoLinkBills(html, stateName) {
+        return html.replace(/<strong>([^<]+)<\/strong>/g, (match, inner) => {
+            const text = inner.trim();
+            // Must start with 1-4 uppercase letters (optionally dotted), optional space, then a digit.
+            // Catches: SB 1234, HB 23, AB 1047, HR 100, HCR 5, SJR 10, H.B. 1047, S.B. 2, LD 1974,
+            // LB 123, P.L. 2023, c. 160, etc. Rejects headers like "Key Bills & Status".
+            if (!/^[A-Z]\.?[A-Z]?\.?[A-Z]?\.?[A-Z]?\.?\s?\d/.test(text)) return match;
+            const q = `"${text}" ${stateName} legislature`;
+            const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+            return `<a href="${url}" target="_blank" rel="noopener"><strong>${inner}</strong></a>`;
+        });
+    }
+    function buildDeepDivePrompt(stateName, useGrounding) {
+        const searchDirective = useGrounding
+            ? `\n\nIMPORTANT: You have Google Search grounding available — USE IT. Search the live web for each bill you intend to cite so you can (a) confirm it exists, (b) report its current status, and (c) produce a real URL on the state legislature's website. Do not answer solely from training data when search is available.`
+            : ``;
+        return `You are a legislative researcher. Provide a concise briefing on AI policy in ${stateName}. Use this exact structure in markdown:
+
+**Key Bills & Status**
+- One bullet per major bill. Format EACH bullet as: **[Bill Number](URL)** — name, status. When you have high confidence in a specific bill page on the ${stateName} state legislature's official website (e.g. for California: leginfo.legislature.ca.gov; for Texas: capitol.texas.gov; for New York: nysenate.gov or assembly.state.ny.us; for Illinois: ilga.gov), inline-link it. If you are not confident about a specific URL, omit the link and show just the bill number in bold — the user has a fallback search link. Do NOT fabricate URLs.
+- Include bills you are reasonably confident existed. If you genuinely are not aware of any AI-specific legislation in this state, say so plainly in one bullet (e.g. "No standalone AI statutes identified; activity limited to [task force / study resolution / none]") rather than inventing bills. Accuracy matters more than completeness.
+- Output inline markdown links using the exact syntax [Bill Number](URL) when linking. Do NOT use footnote markers like [1], [2] — they render as plain text, not clickable links, in the user's export.
+
+**Primary Regulatory Focus**
+- 1-2 bullets on the main substantive areas regulated.
+
+**Compliance Outlook**
+- 1-2 bullets on what organizations should prepare for.
+
+Keep the whole response under 220 words. Do not add a preamble. Do not invent URLs — if unsure about a specific URL, leave the bill number without a link (but still list the bill).${searchDirective}`;
+    }
+    // Pure fetch-and-record — no DOM. Used by both single deepDive and batch runner.
+    async function runDeepDiveForState(state) {
+        const useGrounding = apiTier === "paid";
+        const prompt = buildDeepDivePrompt(state.name, useGrounding);
+        const result = await callGemini(prompt, "You are a professional legislative researcher specializing in US state-level AI regulation. When you provide bill URLs, they must point to the real official state legislature website.", { useGrounding });
+        if (!result.ok) {
+            return { ok: false, state, error: result.error };
+        }
+        const chunks = (result.grounding?.groundingChunks || []).filter(c => c.web && c.web.uri);
+        sessionLog.set(state.id, {
+            id: state.id,
+            name: state.name,
+            timestamp: new Date().toISOString(),
+            tier: apiTier,
+            markdown: result.text,
+            verifiedSources: chunks.map(c => ({ title: c.web.title || "", uri: c.web.uri }))
+        });
+        return { ok: true, state, text: result.text, chunks };
+    }
     async function deepDive(stateId) {
         if (!ensureApiKey()) { return; }
         const state = stateData.find(s => s.id === stateId);
@@ -649,35 +741,19 @@
         titleEl.innerText = `✨ AI Deep Dive: ${state.name}`;
         document.getElementById('modalOverlay').style.display = 'flex';
         contentEl.innerHTML = `<p class="loading-dots">Analyzing 2026 legislative sessions for ${escapeHtml(state.name)}</p>`;
-        const prompt = `You are a legislative researcher. Provide a concise briefing on AI policy in ${state.name}. Use this exact structure in markdown:
-
-**Key Bills & Status**
-- One bullet per major bill. Format EACH bullet as: **[Bill Number](URL)** — name, status. The URL MUST be an inline markdown link in the text itself, not a citation, footnote, or grounding reference. Point it at the direct bill page on the ${state.name} state legislature's official website (e.g. for California: leginfo.legislature.ca.gov; for Texas: capitol.texas.gov; for New York: nysenate.gov or assembly.state.ny.us; for Illinois: ilga.gov). If you are not confident about a specific URL, construct one using the legislature's standard bill-lookup URL pattern for that state with the bill number substituted in — the user has a fallback search link, so a best-effort URL is better than no link. Only as a last resort, omit the URL and show just the bill number in bold.
-- IMPORTANT: You MUST list at least 2 bills from recent sessions (2023-2026). Draw from your training knowledge of state AI legislation. If live web search is available, use it to enrich and verify, but never use it as a reason to withhold bills you already know about. Every US state has had at least some AI-related legislative activity (task forces, deepfake bills, AEDT/employment bills, election integrity bills, study resolutions, etc.) — find and list them. Do NOT answer that no legislation exists.
-- CRITICAL: Always output inline markdown links in the body text using the exact syntax [Bill Number](URL). Do NOT rely on search grounding citations or footnote markers like [1], [2] — those render as plain text, not clickable links, in the user's export.
-
-**Primary Regulatory Focus**
-- 1-2 bullets on the main substantive areas regulated.
-
-**Compliance Outlook**
-- 1-2 bullets on what organizations should prepare for.
-
-Keep the whole response under 220 words. Do not add a preamble. Do not invent URLs — if unsure about a specific URL, leave the bill number without a link (but still list the bill).`;
-        const useGrounding = apiTier === "paid";
-        const result = await callGemini(prompt, "You are a professional legislative researcher specializing in US state-level AI regulation. When you provide bill URLs, they must point to the real official state legislature website.", { useGrounding });
+        const outcome = await runDeepDiveForState(state);
         const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(state.name + ' state legislature AI artificial intelligence bill 2026')}`;
-        // Build verified sources block (only populated when grounding returned real chunks)
+        if (!outcome.ok) {
+            contentEl.innerHTML = `<div class="dd-error"><strong>Request failed.</strong><p>${escapeHtml(outcome.error)}</p><p style="margin-top:10px;font-size:13px;color:#64748b;">Click the 🔑 API Key button in the header to update your key, or verify your key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p></div>`;
+            return;
+        }
+        const chunks = outcome.chunks;
         let verifiedBlock = "";
-        const chunks = result.grounding?.groundingChunks || [];
         if (chunks.length > 0) {
-            const items = chunks
-                .filter(c => c.web && c.web.uri)
-                .slice(0, 8)
+            const items = chunks.slice(0, 8)
                 .map(c => `<li><a href="${c.web.uri}" target="_blank" rel="noopener">${escapeHtml(c.web.title || c.web.uri)}</a></li>`)
                 .join("");
-            if (items) {
-                verifiedBlock = `<div class="dd-verified"><strong>✓ Verified sources (live web)</strong><ol>${items}</ol></div>`;
-            }
+            if (items) verifiedBlock = `<div class="dd-verified"><strong>✓ Verified sources (live web)</strong><ol>${items}</ol></div>`;
         }
         const disclaimer = chunks.length > 0
             ? `<p class="dd-disclaimer">Citations verified via live Google Search grounding (paid tier).</p>`
@@ -687,20 +763,84 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
                 ${disclaimer}
                 <a class="dd-search-link" href="${searchUrl}" target="_blank" rel="noopener">🔍 Search ${escapeHtml(state.name)} legislature for AI bills →</a>
             </div>`;
-        if (result.ok) {
-            contentEl.innerHTML = `<div class="dd-body">${renderMarkdown(result.text)}${verifiedBlock}${sourcesFooter}</div>`;
-            // Record in session log (keyed by state id → latest fetch wins, natural dedupe)
-            sessionLog.set(state.id, {
-                id: state.id,
-                name: state.name,
-                timestamp: new Date().toISOString(),
-                tier: apiTier,
-                markdown: result.text,
-                verifiedSources: chunks.filter(c => c.web && c.web.uri).map(c => ({ title: c.web.title || "", uri: c.web.uri }))
-            });
+        contentEl.innerHTML = `<div class="dd-body">${autoLinkBills(renderMarkdown(outcome.text), state.name)}${verifiedBlock}${sourcesFooter}</div>`;
+    }
+    // ---- Multi-select & batch deep-dive ----
+    const MAX_SELECTION = 5;
+    let selectionMode = false;
+    const selectedIds = new Set();
+    function toggleSelectionMode() {
+        if (!ensureApiKey(toggleSelectionMode)) return;
+        selectionMode = !selectionMode;
+        if (!selectionMode) selectedIds.clear();
+        updateSelectionUI();
+    }
+    function toggleStateSelection(stateId) {
+        if (selectedIds.has(stateId)) {
+            selectedIds.delete(stateId);
         } else {
-            contentEl.innerHTML = `<div class="dd-error"><strong>Request failed.</strong><p>${escapeHtml(result.error)}</p><p style="margin-top:10px;font-size:13px;color:#64748b;">Click the 🔑 API Key button in the header to update your key, or verify your key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p></div>`;
+            if (selectedIds.size >= MAX_SELECTION) {
+                showToast(`Max ${MAX_SELECTION} states at a time. Deselect one first.`, 'error');
+                return;
+            }
+            selectedIds.add(stateId);
         }
+        updateSelectionUI();
+    }
+    function updateSelectionUI() {
+        const grid = document.getElementById('mapGrid');
+        grid.classList.toggle('selection-mode', selectionMode);
+        document.querySelectorAll('.state-tile').forEach(tile => {
+            tile.classList.toggle('selected', selectedIds.has(tile.dataset.stateId));
+        });
+        const btn = document.getElementById('multiSelectBtn');
+        const runBtn = document.getElementById('runBatchBtn');
+        if (selectionMode) {
+            btn.textContent = `✕ Cancel (${selectedIds.size}/${MAX_SELECTION})`;
+            btn.classList.add('active');
+            runBtn.style.display = selectedIds.size > 0 ? 'inline-block' : 'none';
+            runBtn.textContent = `▶ Run ${selectedIds.size} Deep Dive${selectedIds.size === 1 ? '' : 's'}`;
+        } else {
+            btn.textContent = '📋 Multi-select';
+            btn.classList.remove('active');
+            runBtn.style.display = 'none';
+        }
+    }
+    async function runBatchDeepDive() {
+        if (!ensureApiKey()) return;
+        if (selectedIds.size === 0) { showToast("Select at least one state first.", "error"); return; }
+        const states = Array.from(selectedIds).map(id => stateData.find(s => s.id === id));
+        const total = states.length;
+        const titleEl = document.getElementById('modalTitle');
+        const contentEl = document.getElementById('modalContent');
+        titleEl.innerText = `✨ Batch Deep Dive: ${total} state${total === 1 ? '' : 's'}`;
+        document.getElementById('modalOverlay').style.display = 'flex';
+        const rows = new Map(states.map(s => [s.id, { state: s, status: 'pending', error: null }]));
+        const renderProgress = () => {
+            const rowsHtml = Array.from(rows.values()).map(r => {
+                const label = r.status === 'pending' ? '⏳ running…' : r.status === 'ok' ? '✓ done' : `✕ ${r.error || 'failed'}`;
+                return `<div class="batch-row"><span class="name">${escapeHtml(r.state.name)}</span><span class="status ${r.status}">${escapeHtml(label)}</span></div>`;
+            }).join('');
+            const done = Array.from(rows.values()).filter(r => r.status !== 'pending').length;
+            const tail = done === total
+                ? `<p style="margin-top:14px;font-size:13px;color:#166534;">All requests complete. Click <strong>📥 Export Session</strong> in the header to download the PDF.</p>`
+                : `<p style="margin-top:10px;font-size:13px;color:#64748b;" class="loading-dots">Running ${done}/${total}</p>`;
+            contentEl.innerHTML = `<div class="batch-progress">${rowsHtml}</div>${tail}`;
+        };
+        renderProgress();
+        await Promise.all(states.map(async state => {
+            const outcome = await runDeepDiveForState(state);
+            const row = rows.get(state.id);
+            row.status = outcome.ok ? 'ok' : 'error';
+            row.error = outcome.error || null;
+            renderProgress();
+        }));
+        const successes = Array.from(rows.values()).filter(r => r.status === 'ok').length;
+        showToast(`${successes}/${total} deep dives complete. Click 📥 Export Session to download.`);
+        // Exit selection mode — selections are now in sessionLog
+        selectionMode = false;
+        selectedIds.clear();
+        updateSelectionUI();
     }
     function closeModal() {
         document.getElementById('modalOverlay').style.display = 'none';
@@ -731,17 +871,40 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
         // Build an identifying filename/title: AI-Legislative-Intelligence_2026-04-08_4-states_AL-CA-NY-TX
         const pad = n => String(n).padStart(2, '0');
         const dateSlug = `${generatedAt.getFullYear()}-${pad(generatedAt.getMonth() + 1)}-${pad(generatedAt.getDate())}`;
-        const stateIds = entries.map(e => e.id).join('-');
-        const docTitle = `AI-Legislative-Intelligence_${dateSlug}_${entries.length}-state${entries.length === 1 ? '' : 's'}_${stateIds}`;
-        const tierLabel = apiTier === "paid" ? "Paid (live web grounding enabled)"
-                        : apiTier === "free" ? "Free tier (citations AI-generated, unverified)"
-                        : "Unknown";
-        const tierBadgeClass = apiTier === "paid" ? "paid" : apiTier === "free" ? "free" : "unknown";
+        // Keep the filename identifying but bounded: list state IDs when ≤5, otherwise just the count.
+        const ids = entries.map(e => e.id);
+        const idSlug = ids.length <= 5 ? ids.join('-') : `${ids.length}-states`;
+        const docTitle = `AI-Legislative-Intelligence_${dateSlug}_${idSlug}`;
+        // Scan every entry's tier at time of fetch — a single report can contain a mix
+        // if the user swapped keys mid-session, so we build a reliability note per tier
+        // that actually appears in the report.
+        const tierCounts = { paid: 0, free: 0, unknown: 0 };
+        entries.forEach(e => { tierCounts[e.tier || 'unknown'] = (tierCounts[e.tier || 'unknown'] || 0) + 1; });
+        const tierBlocks = [];
+        if (tierCounts.paid > 0) {
+            tierBlocks.push(`<div class="tier-note-block paid">
+                <span class="tier-chip paid">Paid tier · ${tierCounts.paid} state${tierCounts.paid === 1 ? '' : 's'}</span>
+                <p>Fetched on a billing-enabled API key with Google Search grounding enabled. Where the model chose to invoke search, verified source URLs appear below that state's section. The narrative summary itself remains AI-authored and must be independently verified before citing.</p>
+            </div>`);
+        }
+        if (tierCounts.free > 0) {
+            tierBlocks.push(`<div class="tier-note-block free">
+                <span class="tier-chip free">Free tier · ${tierCounts.free} state${tierCounts.free === 1 ? '' : 's'}</span>
+                <p>Fetched on a free-tier API key <strong>without Google Search grounding</strong>. Bill numbers, names, statuses, and any inline URLs come entirely from the model's training data and may be outdated, imprecise, or fabricated. Verify every citation against the official state legislature before use. Bolded bill identifiers in the body are linked to a pre-filled Google search as a fallback lookup aid.</p>
+            </div>`);
+        }
+        if (tierCounts.unknown > 0) {
+            tierBlocks.push(`<div class="tier-note-block unknown">
+                <span class="tier-chip unknown">Tier unknown · ${tierCounts.unknown} state${tierCounts.unknown === 1 ? '' : 's'}</span>
+                <p>Tier detection failed when these states were fetched, so grounding was not applied. Treat all citations as AI-generated and unverified.</p>
+            </div>`);
+        }
+        const tiersHtml = tierBlocks.join('');
         // Build body HTML — one section per state
         const sections = entries.map(entry => {
             const fetchedStr = new Date(entry.timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
             const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(entry.name + ' state legislature AI artificial intelligence bill 2026')}`;
-            const body = renderMarkdown(entry.markdown);
+            const body = autoLinkBills(renderMarkdown(entry.markdown), entry.name);
             let sources = "";
             if (entry.verifiedSources && entry.verifiedSources.length > 0) {
                 const items = entry.verifiedSources
@@ -749,9 +912,8 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
                     .join("");
                 sources = `<div class="verified"><strong>✓ Verified sources (live web)</strong><ol>${items}</ol></div>`;
             }
-            const disclaimer = (entry.verifiedSources && entry.verifiedSources.length > 0)
-                ? `<p class="note">Citations verified via live Google Search grounding.</p>`
-                : `<p class="note">⚠ Bill links above are AI-generated and may be inaccurate. Always verify before citing.</p>`;
+            const hasSources = entry.verifiedSources && entry.verifiedSources.length > 0;
+            const disclaimer = `<p class="note">⚠ All content in this section is AI-generated and should be independently verified before citing.${hasSources ? ' Google Search grounding was used for this state — the source URLs above were fetched from the live web, but the narrative summary itself remains AI-authored.' : ''}</p>`;
             return `
                 <section class="state-section" id="state-${entry.id}">
                     <h2>${escapeHtml(entry.name)} <span class="state-id">(${entry.id})</span></h2>
@@ -784,6 +946,17 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
     .meta-row { font-size: 10pt; color: #334155; }
     .meta-row strong { color: #0f172a; }
     .intro { font-size: 10pt; color: #475569; margin: 14px 0 0; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #94a3b8; border-radius: 4px; }
+    .intro strong { color: #0f172a; }
+    .tier-notes { margin: 16px 0 0; page-break-inside: avoid; break-inside: avoid; }
+    .tier-notes-heading { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin: 0 0 6px; }
+    .tier-note-block { margin: 0 0 8px; padding: 10px 14px; border-radius: 6px; border: 1px solid; page-break-inside: avoid; break-inside: avoid; }
+    .tier-note-block.paid { background: #f0fdf4; border-color: #bbf7d0; }
+    .tier-note-block.free { background: #fffbeb; border-color: #fde68a; }
+    .tier-note-block.unknown { background: #f8fafc; border-color: #cbd5e1; }
+    .tier-note-block .tier-chip { margin: 0 0 6px; }
+    .tier-note-block p { margin: 4px 0 0; font-size: 9pt; line-height: 1.45; color: #334155; }
+    .tier-note-block.paid p strong { color: #166534; }
+    .tier-note-block.free p strong { color: #92400e; }
     .toc { margin: 0 0 28px; padding: 16px 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; page-break-after: auto; }
     .toc h2 { font-family: Georgia, "Times New Roman", serif; color: #1e3a8a; font-size: 13pt; margin: 0 0 10px; padding: 0; border: none; }
     .toc ol { list-style: decimal inside; margin: 0; padding: 0; columns: 2; column-gap: 24px; }
@@ -823,9 +996,12 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
     <header>
         <h1>AI Legislative Intelligence</h1>
         <p class="subtitle">Session Export</p>
-        <div class="tier-chip ${tierBadgeClass}">${tierLabel}</div>
         <div class="meta-row"><strong>Generated:</strong> ${escapeHtml(generatedStr)} &nbsp;·&nbsp; <strong>States researched:</strong> ${entries.length}</div>
-        <p class="intro">This document captures every state deep-dive performed during your interactive session. Repeat visits to the same state are deduplicated — only the most recent fetch is retained. Bill citations on a free-tier key are AI-generated and should be independently verified before citing in any official capacity.</p>
+        <p class="intro">This document captures every state deep-dive performed during your interactive session. Repeat visits to the same state are deduplicated — only the most recent fetch is retained. <strong>All content in this report is AI-generated and should be independently verified before citing in any official capacity</strong>, regardless of tier or grounding status.</p>
+        <div class="tier-notes">
+            <div class="tier-notes-heading">Reliability notes for this report</div>
+            ${tiersHtml}
+        </div>
     </header>
     <div class="star-cta">⭐ <strong>Enjoyed this tool?</strong> Please visit <a href="https://github.com/jasonmichaelrobbins-arch/AI_Legislative_Intelligence_Map">github.com/jasonmichaelrobbins-arch/AI_Legislative_Intelligence_Map</a> and give us a star!</div>
     ${tocBlock}
@@ -869,6 +1045,14 @@ Keep the whole response under 220 words. Do not add a preamble. Do not invent UR
         keyInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); saveKeyFromModal(); }
             if (e.key === 'Escape') { e.preventDefault(); cancelKeyModal(); }
+        });
+        // Escape closes the deep-dive modal (key modal has its own handler above)
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (document.getElementById('keyModalOverlay').style.display === 'flex') return;
+            if (document.getElementById('modalOverlay').style.display === 'flex') {
+                closeModal();
+            }
         });
         if (!apiKey) { promptApiKey(); }
     };

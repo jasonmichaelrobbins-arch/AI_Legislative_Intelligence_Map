@@ -5,10 +5,18 @@ A single-file, zero-install interactive map of US state-level AI regulation, bac
 ## What it does
 
 - Renders all 50 states as an interactive grid.
-- Click the ✨ on any state tile for a live, AI-generated deep-dive briefing on that state's AI policy (key bills with clickable links to the state legislature website, regulatory focus, compliance outlook).
-- Each deep dive includes a guaranteed-real Google Search fallback link scoped to that state, so even if an AI-suggested bill URL is imprecise, you can always reach the actual legislature page in one click.
-- **Export Session** opens your browser's print dialog with a formatted report of every state deep-dive performed during your current tab session — choose "Save as PDF" to download. States are listed alphabetically. When 2+ states are in the session, the cover page includes a clickable table of contents that jumps directly to each state's section in the PDF (and each section has a "↑ Back to contents" link). All bill links remain clickable. Repeat visits to the same state are deduplicated (most recent fetch wins). Each entry includes the bill breakdown, timestamp, and (on paid tier) verified live-web sources. The default PDF filename is auto-generated to include the date and state IDs so exports don't overwrite each other.
-- **Full Screen** for presentation mode.
+- Click the ✨ on any state tile for a live, AI-generated deep-dive briefing on that state's AI policy (key bills with clickable links to the state legislature website, regulatory focus, compliance outlook). Press `Esc` to close.
+- **📋 Multi-select** lets you pick up to 5 states at once and fire all their deep-dive API calls in parallel. A progress modal shows per-state status; when the batch finishes, every successful result is in the session log ready to export.
+- Every bolded bill identifier in a deep dive is guaranteed clickable. When the model provides a direct legislature URL, that URL is used. When it doesn't, the bill number is auto-wrapped in a pre-filled Google search (`"SB 1234" <State> legislature`) so readers always have a one-click path to the official page.
+- Each deep dive also includes a state-level Google Search fallback link at the bottom as a catch-all.
+- **📥 Export Session** opens your browser's print dialog with a formatted report of every state deep-dive performed during your current tab session — choose "Save as PDF" to download. Features:
+  - States listed alphabetically with a clickable table of contents (2+ states) and "↑ Back to contents" links.
+  - Repeat visits are deduplicated (most recent fetch wins).
+  - All bill links remain clickable in the PDF, including the Google-search fallbacks for un-linked bills.
+  - A **Reliability notes** block on the cover page scans every entry's tier at fetch time and shows one colored panel per tier that actually appears in the report (paid / free / unknown) with a specific explanation of how that tier affects citation reliability. Mixed-tier sessions get one panel for each.
+  - Every section header and the intro explicitly mark content as AI-generated and flag that it should be independently verified before citing, regardless of grounding.
+  - Default filename includes the date and state IDs (or total count when >5 states) so exports don't overwrite each other.
+- **🖥️ Full Screen** for presentation mode.
 
 Everything runs client-side in your browser. There is no backend, no database, no tracking, and no build step.
 
@@ -36,8 +44,8 @@ then open http://localhost:8000/AI_Legislative_Intelligence_Map.html.
 
 When you save your key, the app automatically detects whether it's on Google's free or paid tier and tells you in the modal.
 
-- **Free tier** — All features work, but Gemini's Google Search grounding is disabled, so bill citations come from the model's training data and URLs may be imprecise. The deep-dive modal shows an "AI-generated" disclaimer and a guaranteed Google Search fallback link for each state.
-- **Paid tier** (billing enabled on the API key) — The app automatically enables Gemini's Google Search grounding. Deep-dive responses include a "✓ Verified sources" panel with real, live URLs fetched from the web at request time. Citations can be trusted.
+- **Free tier** — All features work, but Gemini's Google Search grounding is disabled, so bill citations come from the model's training data and URLs may be imprecise. The deep-dive modal shows an "AI-generated" disclaimer, and every bolded bill identifier is auto-linked to a pre-filled Google search as a fallback lookup aid.
+- **Paid tier** (billing enabled on the API key) — The app automatically enables Gemini's Google Search grounding and appends an explicit directive to the prompt instructing the model to use search. Deep-dive responses include a "✓ Verified sources" panel with real, live URLs fetched from the web at request time. Note that Gemini still decides per-call whether to actually invoke search; states where it chose to answer from training data will appear without a verified-sources panel. The narrative summary itself is always AI-generated regardless of grounding and should be independently verified before citing.
 
 To upgrade: visit https://ai.google.dev/pricing and enable billing on the Google Cloud project that owns your API key. No code changes needed — the app re-detects tier on every key save.
 
