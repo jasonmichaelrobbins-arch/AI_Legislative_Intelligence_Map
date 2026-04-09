@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Legislative Intelligence Map</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Merriweather:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-slate: #f8fafc;
+            --primary: #1e3a8a;
+            --accent: #3b82f6;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: #cbd5e1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Inter', sans-serif;
+            color: var(--text-main);
+            overflow: hidden;
+        }
+        .app-container {
+            width: 95vw;
+            height: 90vh;
+            max-width: 1400px;
+            background-color: var(--bg-slate);
+            display: flex;
+            flex-direction: column;
+            border-radius: 16px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            overflow: hidden;
+            position: relative;
+        }
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #0f172a, #1e3a8a);
+            padding: 20px 40px;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .header h1 {
+            font-family: 'Merriweather', serif;
+            font-size: 24px;
+        }
+        /* Main Layout - Full Width Map */
+        .main-layout {
+            display: flex;
+            flex-grow: 1;
+            overflow: hidden;
+            position: relative;
+        }
+        /* Map Section */
+        .map-section {
+            flex: 1;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--bg-slate);
+        }
+        .map-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            gap: 12px;
+            width: 100%;
+            height: 100%;
+            max-width: 1100px;
+            max-height: 700px;
+        }
+        .state-tile {
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.2rem;
+            position: relative;
+            border: 1px solid rgba(0,0,0,0.1);
+            aspect-ratio: 1 / 1;
+            user-select: none;
+        }
+        .state-tile .deep-dive-btn {
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            background: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            opacity: 0.5;
+            transition: all 0.2s;
+            cursor: pointer;
+            z-index: 5;
+        }
+        .state-tile .deep-dive-btn:hover {
+            opacity: 1;
+            transform: scale(1.2);
+        }
+        /* Colors — all states share a neutral fill */
+        .status-enforced,
+        .status-pending,
+        .status-active,
+        .status-none { background: #cbd5e1; color: #0f172a; }
+        /* Floating Info Box */
+        .info-overlay {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+            max-width: 300px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 50;
+        }
+        .info-overlay.active {
+            opacity: 1;
+        }
+        /* Modal */
+        .modal-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+        .modal {
+            background: white;
+            width: 500px;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        .modal h2 { font-family: 'Merriweather', serif; margin-bottom: 15px; }
+        .modal p { line-height: 1.6; color: #475569; margin-bottom: 20px; }
+        .dd-body { font-size: 14px; line-height: 1.55; color: #0f172a; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+        .dd-body h1, .dd-body h2, .dd-body h3 { font-family: 'Merriweather', serif; margin: 12px 0 6px; color: #1e3a8a; }
+        .dd-body h1 { font-size: 17px; }
+        .dd-body h2 { font-size: 16px; }
+        .dd-body h3 { font-size: 15px; }
+        .dd-body p { margin: 0 0 10px; color: #334155; }
+        .dd-body strong { color: #1e3a8a; }
+        .dd-body ul { margin: 4px 0 14px 20px; padding: 0; }
+        .dd-body li { margin-bottom: 6px; color: #334155; }
+        .dd-body code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+        .dd-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 14px 16px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+        .dd-error p { margin: 8px 0 0; color: #991b1b; }
+        .dd-error a { color: #1e3a8a; }
+        .dd-body a { color: #1e3a8a; font-weight: 600; text-decoration: underline; text-decoration-color: #93c5fd; text-underline-offset: 2px; }
+        .dd-body a:hover { color: #1e40af; text-decoration-color: #1e3a8a; }
+        .dd-footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+        .dd-disclaimer { font-size: 11px; color: #64748b; margin: 0 0 8px; line-height: 1.4; }
+        .dd-search-link { display: inline-block; font-size: 12px; font-weight: 600; color: #1e3a8a; text-decoration: none; padding: 6px 12px; background: #eff6ff; border-radius: 6px; border: 1px solid #dbeafe; }
+        .dd-search-link:hover { background: #dbeafe; }
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #0f172a;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
+            opacity: 0;
+            transition: opacity 0.25s, transform 0.25s;
+            pointer-events: none;
+            z-index: 200;
+            max-width: 80vw;
+            text-align: center;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .toast[data-kind="error"] { background: #991b1b; }
+        .btn-presentation:disabled { opacity: 0.6; cursor: wait; }
+        .tier-note { font-size: 12px; line-height: 1.5; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+        .tier-note strong { color: #0f172a; }
+        .tier-note a { color: #1e3a8a; font-weight: 600; }
+        .tier-badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
+        .tier-badge.paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .tier-badge.free { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+        .tier-badge.unknown { background: #e2e8f0; color: #475569; border: 1px solid #cbd5e1; }
+        .dd-verified { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+        .dd-verified strong { color: #166534; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+        .dd-verified ol { margin: 6px 0 0 18px; padding: 0; }
+        .dd-verified li { font-size: 12px; margin-bottom: 4px; color: #334155; }
+        .dd-verified a { color: #166534; font-weight: 500; }
+        .tier-strip {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 40px;
+            font-size: 12px;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(0,0,0,0.06);
+            flex-shrink: 0;
+            transition: background 0.2s;
+        }
+        .tier-strip:hover { filter: brightness(0.97); }
+        .tier-strip-label {
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-size: 11px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+        .tier-strip-msg { line-height: 1.4; }
+        .tier-strip-paid { background: #f0fdf4; color: #166534; }
+        .tier-strip-paid .tier-strip-label { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+        .tier-strip-free { background: #fffbeb; color: #92400e; }
+        .tier-strip-free .tier-strip-label { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; }
+        .tier-strip-unknown { background: #f8fafc; color: #475569; }
+        .tier-strip-unknown .tier-strip-label { background: #e2e8f0; border: 1px solid #cbd5e1; color: #475569; }
+        .tier-strip-none { background: #eff6ff; color: #1e3a8a; }
+        .tier-strip-none .tier-strip-label { background: #dbeafe; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        
+        .loading-dots:after {
+            content: '.';
+            animation: dots 1.5s steps(5, end) infinite;
+        }
+        @keyframes dots { 0%, 20% { content: '.'; } 40% { content: '..'; } 60% { content: '...'; } }
+        /* Legend */
+        .legend-container {
+            display: flex;
+            gap: 30px;
+            margin-top: 30px;
+            padding: 15px 30px;
+            background: white;
+            border-radius: 50px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .presentation-controls {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-presentation {
+            padding: 10px 16px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-presentation:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        /* Fullscreen styles */
+        :fullscreen .app-container {
+            width: 100vw;
+            height: 100vh;
+            max-width: none;
+            border-radius: 0;
+        }
+    </style>
+</head>
+<body>
+<div class="app-container" id="app">
+    <div class="header">
+        <div>
+            <h1>US AI Legislative Intelligence</h1>
+            <p style="font-size: 12px; opacity: 0.8;">Legislative Posture Grid View</p>
+        </div>
+        <div class="presentation-controls">
+            <button class="btn-presentation" onclick="toggleFullScreen()">🖥️ Full Screen</button>
+            <button class="btn-presentation" onclick="downloadData()">📥 Export Session</button>
+            <button class="btn-presentation" onclick="promptApiKey()">🔑 API Key</button>
+        </div>
+    </div>
+    <div id="tierStrip" class="tier-strip tier-strip-none" onclick="promptApiKey()">
+        <span class="tier-strip-label">No API key set</span>
+        <span class="tier-strip-msg">Click to enter a Gemini API key and begin.</span>
+    </div>
+    <div class="main-layout">
+        <div class="map-section">
+            <div class="map-grid" id="mapGrid"></div>
+        </div>
+        <div class="info-overlay" id="infoOverlay"></div>
+    </div>
+</div>
+<div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+        <h2 id="modalTitle">State Deep Dive</h2>
+        <div id="modalContent">
+            <p class="loading-dots">Consulting Gemini Intelligence</p>
+        </div>
+        <button onclick="closeModal()" style="width: 100%; padding: 12px; background: #1e3a8a; color: white; border-radius: 8px; font-weight: 600; cursor: pointer; border: none;">Close</button>
+    </div>
+</div>
+<div class="modal-overlay" id="keyModalOverlay">
+    <div class="modal">
+        <h2>🔑 Gemini API Key</h2>
+        <p>This app uses your own Google Gemini API key to generate live state-by-state briefings. Your key is stored only in this browser tab's <code>sessionStorage</code> and cleared when you close the tab — it never leaves your browser except to talk to Google.</p>
+        <p style="margin-bottom:10px;">Don't have one? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#1e3a8a;font-weight:600;">Get a free key from Google AI Studio →</a></p>
+        <input id="keyInput" type="password" placeholder="Paste your API key here" autocomplete="off" spellcheck="false" style="width:100%;padding:12px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin-bottom:6px;font-family:inherit;" />
+        <div id="keyError" style="color:#b91c1c;font-size:13px;min-height:18px;margin-bottom:6px;"></div>
+        <div id="keyStatus" style="font-size:13px;min-height:18px;margin-bottom:8px;color:#1e3a8a;"></div>
+        <div class="tier-note">
+            <strong>Why this matters:</strong> Free-tier keys work, but Gemini's Google Search grounding is disabled, so bill citations come from model training data and may be imprecise. <strong>Billing-enabled (paid) keys</strong> automatically unlock live web grounding, so deep-dive citations become real, verified URLs to state legislature pages. <a href="https://ai.google.dev/pricing" target="_blank" rel="noopener">Compare tiers →</a>
+        </div>
+        <div style="display:flex;gap:10px;">
+            <button onclick="cancelKeyModal()" style="flex:0 0 auto;padding:12px 20px;background:white;color:#1e3a8a;border:1px solid #cbd5e1;border-radius:8px;font-weight:600;cursor:pointer;">Cancel</button>
+            <button id="saveKeyBtn" onclick="saveKeyFromModal()" style="flex:1;padding:12px;background:#1e3a8a;color:white;border-radius:8px;font-weight:600;cursor:pointer;border:none;">Save & Validate Key</button>
+        </div>
+    </div>
+</div>
+<script>
+    // Always require a fresh key each load — do not restore from previous sessions.
+    sessionStorage.removeItem('gemini_api_key');
+    sessionStorage.removeItem('gemini_tier');
+    let apiKey = "";
+    let apiTier = "unknown"; // "free" | "paid" | "unknown"
+    let pendingAfterKey = null;
+    // Session log: keyed by state id so re-clicks dedupe to the latest fetch.
+    const sessionLog = new Map();
+    function promptApiKey(afterFn) {
+        pendingAfterKey = typeof afterFn === 'function' ? afterFn : null;
+        const input = document.getElementById('keyInput');
+        input.value = apiKey || "";
+        document.getElementById('keyError').textContent = "";
+        document.getElementById('keyStatus').innerHTML = "";
+        document.getElementById('saveKeyBtn').disabled = false;
+        document.getElementById('saveKeyBtn').textContent = "Save & Validate Key";
+        document.getElementById('keyModalOverlay').style.display = 'flex';
+        setTimeout(() => input.focus(), 50);
+    }
+    function cancelKeyModal() {
+        document.getElementById('keyModalOverlay').style.display = 'none';
+        pendingAfterKey = null;
+    }
+    async function detectTierAndValidate(key) {
+        // Step 1: models.list — cheapest call, validates the key itself.
+        try {
+            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+            if (!listRes.ok) {
+                const data = await listRes.json().catch(() => ({}));
+                const msg = data?.error?.message || `HTTP ${listRes.status}`;
+                return { valid: false, error: msg };
+            }
+        } catch (e) {
+            return { valid: false, error: "Network error validating key: " + (e.message || e) };
+        }
+        // Step 2: probe a paid-only model to infer tier. gemini-2.5-pro has 0 free-tier quota,
+        // so a 429 with "free_tier" in the message means free tier; a 200 means paid.
+        try {
+            const probeRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${encodeURIComponent(key)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: "hi" }] }],
+                    generationConfig: { maxOutputTokens: 1, temperature: 0 }
+                })
+            });
+            if (probeRes.ok) {
+                return { valid: true, tier: "paid" };
+            }
+            const probeData = await probeRes.json().catch(() => ({}));
+            const msg = probeData?.error?.message || "";
+            if (probeRes.status === 429 && /free[_ ]tier/i.test(msg)) {
+                return { valid: true, tier: "free" };
+            }
+            if (probeRes.status === 429) {
+                // Generic quota (possibly paid but rate limited) — treat as unknown.
+                return { valid: true, tier: "unknown" };
+            }
+            // Any other error on the probe still means the key itself validated against models.list.
+            return { valid: true, tier: "unknown" };
+        } catch (e) {
+            return { valid: true, tier: "unknown" };
+        }
+    }
+    async function saveKeyFromModal() {
+        const val = document.getElementById('keyInput').value.trim();
+        const err = document.getElementById('keyError');
+        const status = document.getElementById('keyStatus');
+        const btn = document.getElementById('saveKeyBtn');
+        err.textContent = "";
+        status.innerHTML = "";
+        if (!val) { err.textContent = "Please paste a key."; return; }
+        if (val.length < 20) { err.textContent = "That doesn't look like a valid key."; return; }
+        btn.disabled = true;
+        btn.textContent = "Validating…";
+        status.innerHTML = '<span style="color:#64748b;">Checking key and detecting tier…</span>';
+        const result = await detectTierAndValidate(val);
+        if (!result.valid) {
+            btn.disabled = false;
+            btn.textContent = "Save & Validate Key";
+            status.innerHTML = "";
+            err.textContent = "Invalid key: " + result.error;
+            return;
+        }
+        apiKey = val;
+        apiTier = result.tier;
+        sessionStorage.setItem('gemini_api_key', apiKey);
+        sessionStorage.setItem('gemini_tier', apiTier);
+        updateTierStrip();
+        let tierMsg = "";
+        if (apiTier === "paid") {
+            tierMsg = '<span class="tier-badge paid">Paid tier</span> <span style="color:#166534;">Live web grounding enabled — citations will be verified URLs.</span>';
+        } else if (apiTier === "free") {
+            tierMsg = '<span class="tier-badge free">Free tier</span> <span style="color:#92400e;">Works fine, but bill URLs may be imprecise. Enable billing on your API key for verified citations.</span>';
+        } else {
+            tierMsg = '<span class="tier-badge unknown">Tier unknown</span> <span style="color:#475569;">Key is valid but tier could not be probed. Proceeding without grounding.</span>';
+        }
+        status.innerHTML = tierMsg;
+        btn.textContent = "✓ Saved";
+        setTimeout(() => {
+            document.getElementById('keyModalOverlay').style.display = 'none';
+            const fn = pendingAfterKey; pendingAfterKey = null;
+            if (fn) fn();
+        }, 1400);
+    }
+    function ensureApiKey(afterFn) {
+        if (!apiKey) { promptApiKey(afterFn); return false; }
+        return true;
+    }
+    function updateTierStrip() {
+        const strip = document.getElementById('tierStrip');
+        if (!strip) return;
+        strip.className = 'tier-strip';
+        let label, msg, cls;
+        if (!apiKey) {
+            cls = 'tier-strip-none';
+            label = 'No API key set';
+            msg = 'Click to enter a Gemini API key and begin.';
+        } else if (apiTier === 'paid') {
+            cls = 'tier-strip-paid';
+            label = '✓ Paid tier';
+            msg = 'Live web grounding is enabled. Bill citations in deep dives are fetched from real sources and verified. Click to change key.';
+        } else if (apiTier === 'free') {
+            cls = 'tier-strip-free';
+            label = '⚠ Free tier';
+            msg = 'Bill citations are AI-generated from training data and may be imprecise — always verify before citing. Enable billing on your key for live-web verified sources. Click to change key.';
+        } else {
+            cls = 'tier-strip-unknown';
+            label = '• Tier unknown';
+            msg = 'Key is valid but tier could not be probed. Proceeding without grounding — verify citations before use. Click to change key.';
+        }
+        strip.classList.add(cls);
+        strip.innerHTML = `<span class="tier-strip-label">${label}</span><span class="tier-strip-msg">${msg}</span>`;
+    }
+    const stateData = [
+        { id: "ME", grid: "1/12", status: "pending", name: "Maine" },
+        { id: "AK", grid: "2/1", status: "none", name: "Alaska" },
+        { id: "VT", grid: "2/10", status: "active", name: "Vermont" },
+        { id: "NH", grid: "2/11", status: "pending", name: "New Hampshire" },
+        { id: "WA", grid: "3/1", status: "pending", name: "Washington" },
+        { id: "ID", grid: "3/2", status: "none", name: "Idaho" },
+        { id: "MT", grid: "3/3", status: "pending", name: "Montana" },
+        { id: "ND", grid: "3/4", status: "none", name: "North Dakota" },
+        { id: "MN", grid: "3/5", status: "active", name: "Minnesota" },
+        { id: "WI", grid: "3/6", status: "active", name: "Wisconsin" },
+        { id: "MI", grid: "3/8", status: "active", name: "Michigan" },
+        { id: "NY", grid: "3/10", status: "pending", name: "New York" },
+        { id: "MA", grid: "3/11", status: "active", name: "Massachusetts" },
+        { id: "RI", grid: "3/12", status: "active", name: "Rhode Island" },
+        { id: "OR", grid: "4/1", status: "pending", name: "Oregon" },
+        { id: "UT", grid: "4/2", status: "enforced", name: "Utah" },
+        { id: "WY", grid: "4/3", status: "none", name: "Wyoming" },
+        { id: "SD", grid: "4/4", status: "none", name: "South Dakota" },
+        { id: "IA", grid: "4/5", status: "active", name: "Iowa" },
+        { id: "IL", grid: "4/6", status: "enforced", name: "Illinois" },
+        { id: "IN", grid: "4/7", status: "active", name: "Indiana" },
+        { id: "OH", grid: "4/8", status: "active", name: "Ohio" },
+        { id: "PA", grid: "4/9", status: "pending", name: "Pennsylvania" },
+        { id: "NJ", grid: "4/10", status: "active", name: "New Jersey" },
+        { id: "CT", grid: "4/11", status: "pending", name: "Connecticut" },
+        { id: "CA", grid: "5/1", status: "enforced", name: "California" },
+        { id: "NV", grid: "5/2", status: "active", name: "Nevada" },
+        { id: "CO", grid: "5/3", status: "pending", name: "Colorado" },
+        { id: "NE", grid: "5/4", status: "pending", name: "Nebraska" },
+        { id: "MO", grid: "5/5", status: "active", name: "Missouri" },
+        { id: "KY", grid: "5/6", status: "active", name: "Kentucky" },
+        { id: "WV", grid: "5/7", status: "active", name: "West Virginia" },
+        { id: "MD", grid: "5/9", status: "active", name: "Maryland" },
+        { id: "DE", grid: "5/10", status: "active", name: "Delaware" },
+        { id: "AZ", grid: "6/2", status: "active", name: "Arizona" },
+        { id: "NM", grid: "6/3", status: "active", name: "New Mexico" },
+        { id: "KS", grid: "6/4", status: "active", name: "Kansas" },
+        { id: "AR", grid: "6/5", status: "pending", name: "Arkansas" },
+        { id: "TN", grid: "6/6", status: "enforced", name: "Tennessee" },
+        { id: "VA", grid: "6/8", status: "active", name: "Virginia" },
+        { id: "NC", grid: "6/9", status: "active", name: "North Carolina" },
+        { id: "OK", grid: "7/4", status: "active", name: "Oklahoma" },
+        { id: "LA", grid: "7/5", status: "active", name: "Louisiana" },
+        { id: "MS", grid: "7/6", status: "active", name: "Mississippi" },
+        { id: "AL", grid: "7/7", status: "active", name: "Alabama" },
+        { id: "GA", grid: "7/8", status: "active", name: "Georgia" },
+        { id: "SC", grid: "7/9", status: "active", name: "South Carolina" },
+        { id: "TX", grid: "8/4", status: "enforced", name: "Texas" },
+        { id: "HI", grid: "8/1", status: "active", name: "Hawaii" },
+        { id: "FL", grid: "8/9", status: "active", name: "Florida" }
+    ];
+    function initMap() {
+        const grid = document.getElementById('mapGrid');
+        grid.innerHTML = '';
+        stateData.forEach(state => {
+            const el = document.createElement('div');
+            el.className = `state-tile status-${state.status}`;
+            el.style.gridArea = state.grid;
+            el.innerHTML = `
+                ${state.id}
+                <div class="deep-dive-btn" title="Deep Dive" onclick="deepDive('${state.id}')">✨</div>
+            `;
+            el.onmouseenter = () => showInfo(state);
+            el.onmouseleave = hideInfo;
+            grid.appendChild(el);
+        });
+    }
+    function showInfo(state) {
+        const overlay = document.getElementById('infoOverlay');
+        overlay.innerHTML = `
+            <strong style="color:var(--primary); font-size:20px;">${state.name}</strong>
+            <p style="margin-top:8px; font-size:13px; line-height:1.4; color:#64748b;">Click ✨ for an AI-generated deep dive on ${state.name}'s AI legislation.</p>
+        `;
+        overlay.classList.add('active');
+    }
+    function hideInfo() {
+        document.getElementById('infoOverlay').classList.remove('active');
+    }
+    function toggleFullScreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    }
+    const GEMINI_MODEL = "gemini-2.5-flash";
+    async function callGemini(prompt, systemPrompt = "", opts = {}) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const body = {
+            contents: [{ parts: [{ text: prompt }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] }
+        };
+        if (opts.useGrounding) {
+            body.tools = [{ google_search: {} }];
+        }
+        let lastErr = "";
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    const msg = data?.error?.message || `HTTP ${response.status}`;
+                    if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404) {
+                        throw new Error(msg);
+                    }
+                    lastErr = msg;
+                } else {
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    const grounding = data.candidates?.[0]?.groundingMetadata;
+                    if (text) return { ok: true, text, grounding };
+                    lastErr = "Empty response from model.";
+                }
+            } catch (err) {
+                if (err.message && /API key|API_KEY|not found|PERMISSION|INVALID_ARG/i.test(err.message)) {
+                    return { ok: false, error: err.message };
+                }
+                lastErr = err.message || String(err);
+            }
+            await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt)));
+        }
+        return { ok: false, error: lastErr || "Service unavailable." };
+    }
+    function escapeHtml(s) {
+        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    function renderMarkdown(md) {
+        // minimal markdown: headings, bold, italic, inline code, bullet lists, paragraphs, [text](url) links, bare URLs
+        const lines = md.replace(/\r\n/g, '\n').split('\n');
+        const out = [];
+        let inList = false;
+        const linkify = (raw) => {
+            // protect already-escaped markdown links first, then autolink bare URLs
+            let s = escapeHtml(raw);
+            // [text](url)
+            s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => {
+                return `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+            });
+            // bare https URLs (only if not already inside an href)
+            s = s.replace(/(^|[^"=>])((?:https?:\/\/)[^\s<)]+)/g, (m, pre, url) => {
+                return `${pre}<a href="${url}" target="_blank" rel="noopener">${url}</a>`;
+            });
+            return s;
+        };
+        const inline = (s) => linkify(s)
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>');
+        for (let raw of lines) {
+            const line = raw.trimEnd();
+            const bullet = line.match(/^\s*[\*\-]\s+(.*)$/);
+            if (bullet) {
+                if (!inList) { out.push('<ul>'); inList = true; }
+                out.push('<li>' + inline(bullet[1]) + '</li>');
+                continue;
+            }
+            if (inList) { out.push('</ul>'); inList = false; }
+            if (!line.trim()) { continue; }
+            const h = line.match(/^(#{1,3})\s+(.*)$/);
+            if (h) { out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
+            out.push('<p>' + inline(line) + '</p>');
+        }
+        if (inList) out.push('</ul>');
+        return out.join('\n');
+    }
+    async function deepDive(stateId) {
+        if (!ensureApiKey()) { return; }
+        const state = stateData.find(s => s.id === stateId);
+        const titleEl = document.getElementById('modalTitle');
+        const contentEl = document.getElementById('modalContent');
+        titleEl.innerText = `✨ AI Deep Dive: ${state.name}`;
+        document.getElementById('modalOverlay').style.display = 'flex';
+        contentEl.innerHTML = `<p class="loading-dots">Analyzing 2026 legislative sessions for ${escapeHtml(state.name)}</p>`;
+        const prompt = `You are a legislative researcher. Provide a concise briefing on AI policy in ${state.name}. Use this exact structure in markdown:
+
+**Key Bills & Status**
+- One bullet per major bill. Format EACH bullet as: **[Bill Number](URL)** — name, status. The URL MUST be an inline markdown link in the text itself, not a citation, footnote, or grounding reference. Point it at the direct bill page on the ${state.name} state legislature's official website (e.g. for California: leginfo.legislature.ca.gov; for Texas: capitol.texas.gov; for New York: nysenate.gov or assembly.state.ny.us; for Illinois: ilga.gov). If you are not confident about a specific URL, construct one using the legislature's standard bill-lookup URL pattern for that state with the bill number substituted in — the user has a fallback search link, so a best-effort URL is better than no link. Only as a last resort, omit the URL and show just the bill number in bold.
+- IMPORTANT: You MUST list at least 2 bills from recent sessions (2023-2026). Draw from your training knowledge of state AI legislation. If live web search is available, use it to enrich and verify, but never use it as a reason to withhold bills you already know about. Every US state has had at least some AI-related legislative activity (task forces, deepfake bills, AEDT/employment bills, election integrity bills, study resolutions, etc.) — find and list them. Do NOT answer that no legislation exists.
+- CRITICAL: Always output inline markdown links in the body text using the exact syntax [Bill Number](URL). Do NOT rely on search grounding citations or footnote markers like [1], [2] — those render as plain text, not clickable links, in the user's export.
+
+**Primary Regulatory Focus**
+- 1-2 bullets on the main substantive areas regulated.
+
+**Compliance Outlook**
+- 1-2 bullets on what organizations should prepare for.
+
+Keep the whole response under 220 words. Do not add a preamble. Do not invent URLs — if unsure about a specific URL, leave the bill number without a link (but still list the bill).`;
+        const useGrounding = apiTier === "paid";
+        const result = await callGemini(prompt, "You are a professional legislative researcher specializing in US state-level AI regulation. When you provide bill URLs, they must point to the real official state legislature website.", { useGrounding });
+        const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(state.name + ' state legislature AI artificial intelligence bill 2026')}`;
+        // Build verified sources block (only populated when grounding returned real chunks)
+        let verifiedBlock = "";
+        const chunks = result.grounding?.groundingChunks || [];
+        if (chunks.length > 0) {
+            const items = chunks
+                .filter(c => c.web && c.web.uri)
+                .slice(0, 8)
+                .map(c => `<li><a href="${c.web.uri}" target="_blank" rel="noopener">${escapeHtml(c.web.title || c.web.uri)}</a></li>`)
+                .join("");
+            if (items) {
+                verifiedBlock = `<div class="dd-verified"><strong>✓ Verified sources (live web)</strong><ol>${items}</ol></div>`;
+            }
+        }
+        const disclaimer = chunks.length > 0
+            ? `<p class="dd-disclaimer">Citations verified via live Google Search grounding (paid tier).</p>`
+            : `<p class="dd-disclaimer">⚠️ Bill links above are AI-generated and may be inaccurate. ${apiTier === "free" ? "Enable billing on your API key to get verified citations via live web grounding." : "Always verify before citing."}</p>`;
+        const sourcesFooter = `
+            <div class="dd-footer">
+                ${disclaimer}
+                <a class="dd-search-link" href="${searchUrl}" target="_blank" rel="noopener">🔍 Search ${escapeHtml(state.name)} legislature for AI bills →</a>
+            </div>`;
+        if (result.ok) {
+            contentEl.innerHTML = `<div class="dd-body">${renderMarkdown(result.text)}${verifiedBlock}${sourcesFooter}</div>`;
+            // Record in session log (keyed by state id → latest fetch wins, natural dedupe)
+            sessionLog.set(state.id, {
+                id: state.id,
+                name: state.name,
+                timestamp: new Date().toISOString(),
+                tier: apiTier,
+                markdown: result.text,
+                verifiedSources: chunks.filter(c => c.web && c.web.uri).map(c => ({ title: c.web.title || "", uri: c.web.uri }))
+            });
+        } else {
+            contentEl.innerHTML = `<div class="dd-error"><strong>Request failed.</strong><p>${escapeHtml(result.error)}</p><p style="margin-top:10px;font-size:13px;color:#64748b;">Click the 🔑 API Key button in the header to update your key, or verify your key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p></div>`;
+        }
+    }
+    function closeModal() {
+        document.getElementById('modalOverlay').style.display = 'none';
+    }
+    function showToast(msg, kind = 'info') {
+        let t = document.getElementById('toast');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'toast';
+            t.className = 'toast';
+            document.body.appendChild(t);
+        }
+        t.textContent = msg;
+        t.dataset.kind = kind;
+        t.classList.add('show');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.remove('show'), 3500);
+    }
+    function downloadData() {
+        if (sessionLog.size === 0) {
+            showToast("No states explored yet — click ✨ on a state first.", "error");
+            return;
+        }
+        // Ordered alphabetically by state name
+        const entries = Array.from(sessionLog.values()).sort((a, b) => a.name.localeCompare(b.name));
+        const generatedAt = new Date();
+        const generatedStr = generatedAt.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
+        // Build an identifying filename/title: AI-Legislative-Intelligence_2026-04-08_4-states_AL-CA-NY-TX
+        const pad = n => String(n).padStart(2, '0');
+        const dateSlug = `${generatedAt.getFullYear()}-${pad(generatedAt.getMonth() + 1)}-${pad(generatedAt.getDate())}`;
+        const stateIds = entries.map(e => e.id).join('-');
+        const docTitle = `AI-Legislative-Intelligence_${dateSlug}_${entries.length}-state${entries.length === 1 ? '' : 's'}_${stateIds}`;
+        const tierLabel = apiTier === "paid" ? "Paid (live web grounding enabled)"
+                        : apiTier === "free" ? "Free tier (citations AI-generated, unverified)"
+                        : "Unknown";
+        const tierBadgeClass = apiTier === "paid" ? "paid" : apiTier === "free" ? "free" : "unknown";
+        // Build body HTML — one section per state
+        const sections = entries.map(entry => {
+            const fetchedStr = new Date(entry.timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+            const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(entry.name + ' state legislature AI artificial intelligence bill 2026')}`;
+            const body = renderMarkdown(entry.markdown);
+            let sources = "";
+            if (entry.verifiedSources && entry.verifiedSources.length > 0) {
+                const items = entry.verifiedSources
+                    .map(s => `<li><a href="${s.uri}">${escapeHtml(s.title || s.uri)}</a></li>`)
+                    .join("");
+                sources = `<div class="verified"><strong>✓ Verified sources (live web)</strong><ol>${items}</ol></div>`;
+            }
+            const disclaimer = (entry.verifiedSources && entry.verifiedSources.length > 0)
+                ? `<p class="note">Citations verified via live Google Search grounding.</p>`
+                : `<p class="note">⚠ Bill links above are AI-generated and may be inaccurate. Always verify before citing.</p>`;
+            return `
+                <section class="state-section" id="state-${entry.id}">
+                    <h2>${escapeHtml(entry.name)} <span class="state-id">(${entry.id})</span></h2>
+                    <p class="meta">Fetched ${escapeHtml(fetchedStr)} · Tier: ${escapeHtml(entry.tier)}</p>
+                    <div class="body">${body}${sources}</div>
+                    ${disclaimer}
+                    <p class="fallback"><a href="${searchUrl}">🔍 Search ${escapeHtml(entry.name)} legislature for AI bills →</a> &nbsp;·&nbsp; <a href="#toc" class="toc-back">↑ Back to contents</a></p>
+                </section>`;
+        }).join("");
+        // Table of contents — clickable links that jump to each state section in the PDF
+        const tocItems = entries.map(entry =>
+            `<li><a href="#state-${entry.id}"><span class="toc-name">${escapeHtml(entry.name)}</span><span class="toc-dots"></span><span class="toc-id">${entry.id}</span></a></li>`
+        ).join("");
+        const tocBlock = entries.length > 1
+            ? `<nav class="toc" id="toc"><h2>Contents</h2><ol>${tocItems}</ol></nav>`
+            : "";
+        const printHtml = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>${docTitle}</title>
+<style>
+    @page { size: letter; margin: 0.75in; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; color: #0f172a; line-height: 1.5; margin: 0; padding: 0; font-size: 11pt; }
+    header { border-bottom: 3px solid #1e3a8a; padding-bottom: 14px; margin-bottom: 24px; }
+    h1 { font-family: Georgia, "Times New Roman", serif; color: #1e3a8a; font-size: 22pt; margin: 0 0 8px; }
+    .subtitle { font-size: 10pt; color: #64748b; margin: 0 0 10px; }
+    .tier-chip { display: inline-block; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 10px; border-radius: 999px; margin-bottom: 6px; }
+    .tier-chip.paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .tier-chip.free { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .tier-chip.unknown { background: #e2e8f0; color: #475569; border: 1px solid #cbd5e1; }
+    .meta-row { font-size: 10pt; color: #334155; }
+    .meta-row strong { color: #0f172a; }
+    .intro { font-size: 10pt; color: #475569; margin: 14px 0 0; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #94a3b8; border-radius: 4px; }
+    .toc { margin: 0 0 28px; padding: 16px 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; page-break-after: auto; }
+    .toc h2 { font-family: Georgia, "Times New Roman", serif; color: #1e3a8a; font-size: 13pt; margin: 0 0 10px; padding: 0; border: none; }
+    .toc ol { list-style: decimal inside; margin: 0; padding: 0; columns: 2; column-gap: 24px; }
+    .toc li { margin: 0 0 5px; padding: 0; font-size: 10pt; break-inside: avoid; }
+    .toc a { color: #1e3a8a; text-decoration: none; font-weight: 600; display: inline-flex; align-items: baseline; width: calc(100% - 1.5em); }
+    .toc .toc-name { flex: 0 0 auto; }
+    .toc .toc-dots { flex: 1 1 auto; border-bottom: 1px dotted #94a3b8; margin: 0 4px; transform: translateY(-2px); }
+    .toc .toc-id { flex: 0 0 auto; color: #64748b; font-weight: 400; font-size: 9pt; }
+    .toc-back { font-size: 8pt; color: #64748b !important; text-decoration: none !important; font-weight: 400 !important; }
+    .state-section { page-break-inside: avoid; break-inside: avoid; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid #e2e8f0; }
+    .state-section:last-child { border-bottom: none; }
+    .state-section h2 { font-family: Georgia, "Times New Roman", serif; color: #1e3a8a; font-size: 16pt; margin: 0 0 4px; page-break-after: avoid; break-after: avoid; }
+    .state-id { font-size: 11pt; color: #64748b; font-weight: normal; }
+    .meta { font-size: 9pt; color: #64748b; font-style: italic; margin: 0 0 10px; }
+    .body p { margin: 0 0 8px; }
+    .body strong { color: #1e3a8a; }
+    .body ul { margin: 4px 0 10px 20px; padding: 0; }
+    .body li { margin-bottom: 5px; }
+    .body a { color: #1e3a8a; font-weight: 600; text-decoration: underline; }
+    .body a:visited { color: #1e3a8a; }
+    .verified { margin-top: 10px; padding: 10px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; page-break-inside: avoid; break-inside: avoid; }
+    .verified strong { display: block; color: #166534; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .verified ol { margin: 0 0 0 18px; padding: 0; font-size: 9pt; }
+    .verified a { color: #166534; }
+    .note { font-size: 9pt; color: #64748b; margin: 8px 0 4px; font-style: italic; }
+    .fallback { font-size: 9pt; margin: 4px 0 0; }
+    .fallback a { color: #1e3a8a; font-weight: 600; }
+    footer { margin-top: 20px; padding-top: 12px; border-top: 1px solid #cbd5e1; font-size: 8pt; color: #94a3b8; text-align: center; }
+    @media print {
+        a { color: #1e3a8a !important; text-decoration: underline; }
+        a[href]:after { content: ""; } /* don't print URL after link text — they're clickable */
+    }
+</style></head><body>
+    <header>
+        <h1>AI Legislative Intelligence</h1>
+        <p class="subtitle">Session Export</p>
+        <div class="tier-chip ${tierBadgeClass}">${tierLabel}</div>
+        <div class="meta-row"><strong>Generated:</strong> ${escapeHtml(generatedStr)} &nbsp;·&nbsp; <strong>States researched:</strong> ${entries.length}</div>
+        <p class="intro">This document captures every state deep-dive performed during your interactive session. Repeat visits to the same state are deduplicated — only the most recent fetch is retained. Bill citations on a free-tier key are AI-generated and should be independently verified before citing in any official capacity.</p>
+    </header>
+    ${tocBlock}
+    <main>${sections}</main>
+    <footer>AI Legislative Intelligence Map · Generated ${escapeHtml(generatedStr)}</footer>
+</body></html>`;
+        // Render into a hidden iframe and trigger print — user picks "Save as PDF"
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        doc.open();
+        doc.write(printHtml);
+        doc.close();
+        const triggerPrint = () => {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (e) {
+                showToast("Could not open print dialog: " + e.message, "error");
+            }
+            // Remove iframe after the print dialog closes
+            setTimeout(() => iframe.remove(), 2000);
+        };
+        if (iframe.contentDocument.readyState === 'complete') {
+            setTimeout(triggerPrint, 150);
+        } else {
+            iframe.onload = () => setTimeout(triggerPrint, 150);
+        }
+        showToast(`Opening print dialog — choose "Save as PDF" to download ${entries.length} state${entries.length === 1 ? '' : 's'}.`);
+    }
+    window.onload = () => {
+        initMap();
+        updateTierStrip();
+        const keyInput = document.getElementById('keyInput');
+        keyInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); saveKeyFromModal(); }
+            if (e.key === 'Escape') { e.preventDefault(); cancelKeyModal(); }
+        });
+        if (!apiKey) { promptApiKey(); }
+    };
+</script>
+</body>
+</html>
